@@ -1,0 +1,9 @@
+[package]
+name = "glengine-physics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glam.workspace = true
+rayon = "1"

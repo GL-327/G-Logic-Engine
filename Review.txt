@@ -1,0 +1,64 @@
+Review of the wound and cloth code. Everything here comes from READING the code; nothing was run.
+Line numbers are from commit 7f2a011. Check each one before changing anything. Most severe first.
+No panic was found that normal play can reach.
+
+1. Collision group never restored on pieces made while a person is being passed through (verified by reading)
+   items.rs:215-233 saves (handle, group) per body and restores by that handle. fracture.rs:956 gives each divided
+   fragment the TEMPORARY group and the old handle goes. So a second blow, bullet or blast inside the window
+   (0.35 s swing, items.rs:377; 0.12 s smash, context.rs:1363) leaves pieces in THROUGH_GROUP for good.
+   Also `bodies` can hold one handle twice (context.rs:1360-1362, theirs.chain(by) when `by` is their own part),
+   and then the temporary group is saved as the original.
+   Fix: sort and dedup bodies in pass_through; after world.divide in carve::divide, swap the old handle in the saved
+   list for the new fragments with the saved group.
+
+2. Old wound walls aren't re-homed when a piece comes apart (verified by reading)
+   open_as calls place_walls only round the new carve (carve.rs:676). come_apart/divide (723-749, 831-889) move whole
+   lumps, so walls of earlier wounds elsewhere on the lump stay on the old piece. Trigger: shoot a shin, then cut the
+   knee off. tear.rs:178 already does the whole segment.
+   Fix: at the end of divide, place_walls over the whole segment (cells.within[segment]).
+
+3. Orphan wall vertices grow on every place_walls (verified by reading)
+   carve.rs:423-437 clones corners for triangles that straddle pieces; the next call (413-419) re-homes the clones
+   and splits again. Old clones stay and Flesh::mesh (flesh.rs:755-766) still uploads them.
+   Fix: keep the raw triangles, remember the base vertex count, truncate to it each pass, write placed triangles apart.
+
+4. smash and lacerate use world metres as template lengths (verified by reading)
+   flesh.scale is missing at carve.rs:911, 924, 934, 937 and flesh.rs:981. shoot does divide by it (flesh.rs:1219, 1226).
+   Also carve.rs:930 is a leftover eprintln!("SMASH ...").
+
+5. Flesh::carves grows without end, and the cost of every wound grows with it (verified by reading)
+   open_as always pushes (carve.rs:655). shoot (flesh.rs:1229-1233) and come_away skip the touched().is_empty() check
+   that cut, smash and lacerate use. Costs: Near::new per wall block, left() per grid point, hold (tear.rs:118) is
+   cells x carves, spoiled (flesh.rs:781) and bend_skin (flesh.rs:1453) per vertex. Each carve can also keep an
+   Arc<Vec<bool>> of a whole segment (carve.rs:83-86).
+   Fix: skip carves that touch nothing in shoot; maybe share the previous `among` when the key matches.
+   THIS MAY BE PART OF THE LAG.
+
+6. Flesh::wet looks at every skin triangle and vertex each frame (likely, not timed)
+   soak runs each frame while any run exists (flesh.rs:1392-1394); around() boxes all points together, so one run on
+   an arm and one on a leg cover the body. flesh.rs:1410, 1416, 1435-1441. stain (826-838) and bruise scan every
+   vertex per droplet. Fix: test around(p) per point, or a coarse grid. THIS MAY BE PART OF THE LAG.
+
+7. Flesh::notches only grows (verified by reading, small)
+   Pushed at context.rs:708, never pruned; notched() (tear.rs:139) is called inside the trace in bone_stop (flesh.rs:877).
+   Fix: merge within NOTCH_REACH, or cap the list.
+
+8. One NaN poisons cloth and skin bones for good (only if a NaN reaches a bone matrix)
+   drape.rs:302 and flesh.rs:639 compare so that NaN is let through. Fix: write both as !(x <= limit).
+
+9. Possible NaN pitch in Folk::turn (rare)
+   folk.rs:311: way.y.asin() can get 1.0000001. Fix: way.y.clamp(-1.0, 1.0).asin().
+
+10. pull_off may leave a dislocated limb with no wound (unsure)
+    tear.rs:303-318 returns false when no slice has hold or rip separates nothing, but the joint is already gone and
+    check_connections skips joints already marked hurt (human.rs:742). Possible fix: carve::come_away first.
+
+11. divide keeps the old mass for flesh that's already gone (verified by reading)
+    carve.rs:838-851 shares the whole mass among surviving cells. Fix: scale by surviving / original cells.
+
+12. tear::split may not flip the face when both halves have equal counts (very rare)
+    tear.rs:171-174 tells a swap by count. Fix: have root_first say whether it swapped.
+
+13. A person may freeze if the first piece of a segment is gone while its siblings live (unsure)
+    human::part (human.rs:493-497) uses the first match; Folk::update then returns early (folk.rs:148).
+    Fix: part skips pieces with no body.

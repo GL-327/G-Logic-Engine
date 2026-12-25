@@ -1,0 +1,12 @@
+[package]
+name = "glengine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glengine-physics = { path = "../physics" }
+glengine-render = { path = "../render" }
+glam.workspace = true
+rayon = "1"
+winit.workspace = true

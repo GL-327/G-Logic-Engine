@@ -1,0 +1,5 @@
+target/
+*.swp
+.DS_Store
+# local shortcut to target/release/sandbox.exe, the path is machine-specific
+*.lnk

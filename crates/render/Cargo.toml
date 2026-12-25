@@ -1,0 +1,16 @@
+[package]
+name = "glengine-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glam.workspace = true
+bytemuck.workspace = true
+wgpu.workspace = true
+winit.workspace = true
+pollster.workspace = true
+rayon = "1"
+
+[dev-dependencies]
+naga = { version = "25", features = ["wgsl-in"] }
